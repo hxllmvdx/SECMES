@@ -1,228 +1,134 @@
-use crypto_core::cipher::BlockCipher;
-use crypto_core::errors::CryptoError;
-use crypto_core::mode::{create_mode, CipherMode, ModeKind};
-use crypto_core::padding::{create_padding, PaddingKind};
-
-/// Мок-шифр: «шифрование» = прибавить 1 к каждому байту блока.
-/// Позволяет проверять логику режимов без настоящей криптографии.
-struct PlusOneCipher;
-
-impl BlockCipher for PlusOneCipher {
-    fn name(&self) -> &'static str {
-        "plus-one"
-    }
-
-    fn key_len(&self) -> usize {
-        16
-    }
-
-    fn encrypt_block(&self, block: &mut [u8]) {
-        for b in block.iter_mut() {
-            *b = b.wrapping_add(1);
-        }
-    }
-
-    fn decrypt_block(&self, block: &mut [u8]) {
-        for b in block.iter_mut() {
-            *b = b.wrapping_sub(1);
-        }
-    }
-
-    fn validate_key(&self, _key: &[u8]) -> Result<(), CryptoError> {
-        Ok(())
-    }
+use crypto_core::{CipherKind::*, ModeKind::*, PaddingKind::*, *};
+const KEY: [u8; 32] = [43; 32];
+const MODES: [ModeKind; 7] = [Ecb, Cbc, Pcbc, Cfb, Ofb, Ctr, RandomDelta];
+fn configs() -> impl Iterator<Item = CipherConfig> {
+    [Rc6, Serpent].into_iter().flat_map(|cipher| {
+        MODES.into_iter().flat_map(move |mode| {
+            [Pkcs7, Zeros, Iso10126, AnsiX923]
+                .into_iter()
+                .map(move |padding| CipherConfig {
+                    cipher,
+                    mode,
+                    padding,
+                })
+        })
+    })
 }
-
-const IV: [u8; 16] = [0x42; 16];
-
-fn encrypt(mode: &mut Box<dyn CipherMode>, pt: &[u8], iv: &[u8]) -> Vec<u8> {
-    let c = PlusOneCipher;
-    let p = create_padding(PaddingKind::Pkcs7);
-    mode.start_encrypt(iv).unwrap();
+fn encrypt(cfg: CipherConfig, iv: &[u8], pt: &[u8], size: usize) -> Vec<u8> {
+    let mut enc = Encryptor::new(cfg, &KEY, iv).unwrap();
     let mut ct = Vec::new();
-    mode.encrypt_update(&c, pt, &mut ct).unwrap();
-    mode.encrypt_finish(&c, p.as_ref(), &mut ct).unwrap();
+    for piece in pt.chunks(size) {
+        enc.update(piece, &mut ct)
+    }
+    enc.finish(&mut ct).unwrap();
     ct
 }
-
-fn decrypt(mode: &mut Box<dyn CipherMode>, ct: &[u8], iv: &[u8]) -> Vec<u8> {
-    let c = PlusOneCipher;
-    let p = create_padding(PaddingKind::Pkcs7);
-    mode.start_decrypt(iv).unwrap();
-    let mut out = Vec::new();
-    mode.decrypt_update(&c, ct, &mut out).unwrap();
-    mode.decrypt_finish(&c, p.as_ref(), &mut out).unwrap();
-    out
-}
-
-fn roundtrip(kind: ModeKind, pt: &[u8], iv: &[u8]) {
-    let ct = encrypt(&mut create_mode(kind), pt, iv);
-    let out = decrypt(&mut create_mode(kind), &ct, iv);
-    assert_eq!(out, pt, "roundtrip failed for {:?}", kind);
-}
-
-#[test]
-fn mode_factory_works() {
-    for k in [
-        ModeKind::Ecb,
-        ModeKind::Cbc,
-        ModeKind::Pcbc,
-        ModeKind::Cfb,
-        ModeKind::Ofb,
-        ModeKind::Ctr,
-        ModeKind::RandomDelta,
-    ] {
-        let m = create_mode(k);
-        assert_eq!(m.kind(), k);
+fn decrypt(
+    cfg: CipherConfig,
+    iv: &[u8],
+    ct: &[u8],
+    len: usize,
+    size: usize,
+) -> Result<Vec<u8>, CryptoError> {
+    let mut dec = Decryptor::new(cfg, &KEY, iv, len as u64)?;
+    let mut pt = Vec::new();
+    for piece in ct.chunks(size) {
+        dec.update(piece, &mut pt)?
     }
+    dec.finish(&mut pt)?;
+    Ok(pt)
 }
-
 #[test]
-fn block_modes_roundtrip_all_lengths() {
-    for kind in [ModeKind::Ecb, ModeKind::Cbc, ModeKind::Pcbc] {
-        let iv: &[u8] = if kind == ModeKind::Ecb { &[] } else { &IV };
-        for len in [0usize, 1, 15, 16, 17, 33, 100] {
-            let pt: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
-            roundtrip(kind, &pt, iv);
+fn all_56_suites_and_boundaries() {
+    assert_eq!(configs().count(), 56);
+    for cfg in configs() {
+        let iv = cfg.generate_iv().unwrap();
+        for n in [0usize, 1, 15, 16, 17, 31, 32, 33, 65] {
+            let mut pt: Vec<_> = (0..n as u8).collect();
+            pt[n.saturating_sub(3usize)..].fill(0);
+            let ct = encrypt(cfg, &iv, &pt, 5);
+            assert_eq!(ct.len(), (n / 16 + 1) * 16);
+            assert_eq!(decrypt(cfg, &iv, &ct, n, 7).unwrap(), pt);
+            let sealed = aead::seal(cfg, &KEY, b"chat", &pt).unwrap();
+            assert_eq!(aead::open(cfg, &KEY, b"chat", &sealed).unwrap(), pt);
         }
     }
 }
-
 #[test]
-fn stream_modes_roundtrip_all_lengths() {
-    for kind in [ModeKind::Cfb, ModeKind::Ofb, ModeKind::Ctr, ModeKind::RandomDelta] {
-        for len in [0usize, 1, 15, 16, 17, 33, 100] {
-            let pt: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
-            roundtrip(kind, &pt, &IV);
+fn parallel_batches_match_sequential_chunks() {
+    let pt: Vec<_> = (0..8503).map(|i| (i % 251) as u8).collect();
+    for cfg in configs().filter(|c| c.padding == Pkcs7) {
+        let iv = cfg.generate_iv().unwrap();
+        let ct = encrypt(cfg, &iv, &pt, 8192);
+        assert_eq!(ct, encrypt(cfg, &iv, &pt, 13));
+        assert_eq!(decrypt(cfg, &iv, &ct, pt.len(), 8192).unwrap(), pt);
+        assert_eq!(decrypt(cfg, &iv, &ct, pt.len(), 19).unwrap(), pt);
+    }
+}
+#[test]
+fn errors_on_invalid_lengths_or_zero_step() {
+    for cfg in configs() {
+        assert!(Encryptor::new(cfg, &KEY, &[0; 8]).is_err());
+        assert_eq!(
+            Encryptor::new(cfg, &KEY, &[0; 16]).is_err(),
+            matches!(cfg.mode, Ecb | RandomDelta)
+        );
+        let iv = cfg.generate_iv().unwrap();
+        for n in [0, 15, 17, 32] {
+            assert!(decrypt(cfg, &iv, &vec![0; n], 0, 5).is_err());
         }
     }
 }
-
 #[test]
-fn stream_modes_preserve_length() {
-    let pt = [7u8; 33];
-    for kind in [ModeKind::Cfb, ModeKind::Ofb, ModeKind::Ctr, ModeKind::RandomDelta] {
-        let ct = encrypt(&mut create_mode(kind), &pt, &IV);
-        assert_eq!(ct.len(), pt.len(), "{:?} must not add padding", kind);
+fn independent_mode_equations() {
+    let c = create_cipher(Rc6, &KEY).unwrap();
+    let e = |mut b: Block| {
+        c.encrypt_block(&mut b);
+        b
+    };
+    let xor = |a: Block, b: Block| std::array::from_fn(|i| a[i] ^ b[i]);
+    let iv = 0xffu128.to_be_bytes();
+    let p = [9; 16];
+    for mode in MODES {
+        let cfg = CipherConfig {
+            cipher: Rc6,
+            mode,
+            padding: Pkcs7,
+        };
+        let ct = encrypt(cfg, if mode == Ecb { &[] } else { &iv }, &[9; 32], 32);
+        let first = e(xor(p, iv));
+        let stream = xor(p, e(iv));
+        let expected = match mode {
+            Ecb => [e(p), e(p)],
+            Cbc => [first, e(xor(p, first))],
+            Pcbc => [first, e(first)],
+            Cfb => [stream, xor(p, e(stream))],
+            Ofb => [stream, xor(p, e(e(iv)))],
+            Ctr => [stream, xor(p, e(256u128.to_be_bytes()))],
+            RandomDelta => [xor(p, e([0; 16])), stream],
+        };
+        assert_eq!(ct[..32], expected.concat());
     }
 }
-
 #[test]
-fn ecb_equal_blocks_equal_ciphertext() {
-    // суть ECB: одинаковые блоки plaintext -> одинаковый шифротекст
-    let pt = [5u8; 32];
-    let ct = encrypt(&mut create_mode(ModeKind::Ecb), &pt, &[]);
-    assert_eq!(ct[..16], ct[16..32]);
-}
-
-#[test]
-fn cbc_different_iv_different_ciphertext() {
-    let pt = [5u8; 32];
-    let iv2 = [0x43; 16];
-    let ct1 = encrypt(&mut create_mode(ModeKind::Cbc), &pt, &IV);
-    let ct2 = encrypt(&mut create_mode(ModeKind::Cbc), &pt, &iv2);
-    assert_ne!(ct1, ct2);
-    // но второй блок совпадать не должен тоже — цепочка разошлась
-    assert_ne!(ct1[16..32], ct2[16..32]);
-}
-
-#[test]
-fn ctr_zero_iv_known_keystream() {
-    // мок: E(counter) = counter + 1 (по байтам). При IV = 0 первый блок
-    // гаммы = [1; 16], второй (counter = 1) = [1,1,...,1,2] + 1 = [2;15..,3].
-    let zero_iv = [0u8; 16];
-    let pt = [0u8; 32];
-    let ct = encrypt(&mut create_mode(ModeKind::Ctr), &pt, &zero_iv);
-    assert_eq!(&ct[..16], &[1u8; 16]);
-    let mut expected_second = [1u8; 16];
-    expected_second[15] = 2; // counter = 0...01, байты +1
-    assert_eq!(&ct[16..32], &expected_second);
-}
-
-#[test]
-fn random_delta_zero_delta_repeats_keystream() {
-    // delta = 0 => счётчик не меняется => гамма повторяется, как в ECB
-    let zero_iv = [0u8; 16];
-    let pt = [9u8; 32];
-    let ct = encrypt(&mut create_mode(ModeKind::RandomDelta), &pt, &zero_iv);
-    assert_eq!(ct[..16], ct[16..32]);
-}
-
-#[test]
-fn random_delta_nonzero_delta_differs_from_ctr() {
-    let pt = [0u8; 32];
-    let mut iv = [0u8; 16];
-    iv[15] = 3; // delta = 3
-    let ct = encrypt(&mut create_mode(ModeKind::RandomDelta), &pt, &iv);
-    // второй блок гаммы: counter = 3, E(counter) = +1 => последний байт 4
-    assert_eq!(ct[31], 4);
-}
-
-#[test]
-fn iv_length_validated() {
-    let pt = [0u8; 16];
-    let bad_iv = [0u8; 8];
-    for kind in [ModeKind::Cbc, ModeKind::Cfb, ModeKind::Ctr] {
-        let mut m = create_mode(kind);
-        let c = PlusOneCipher;
-        assert!(m.start_encrypt(&bad_iv).is_err());
-        let _ = (&c, &pt); // silence
+fn header_body_tag_and_context_are_authenticated() {
+    let cfg = CipherConfig {
+        cipher: Rc6,
+        mode: Cbc,
+        padding: Zeros,
+    };
+    let mut msg = aead::seal(cfg, &KEY, b"chat", &[0; 17]).unwrap();
+    for i in 0..msg.len() {
+        msg[i] ^= 1;
+        assert_eq!(
+            aead::open(cfg, &KEY, b"chat", &msg),
+            Err(CryptoError::AuthenticationFailed)
+        );
+        msg[i] ^= 1;
     }
-}
-
-#[test]
-fn ecb_rejects_iv() {
-    let mut m = create_mode(ModeKind::Ecb);
-    assert!(m.start_encrypt(&IV).is_err());
-    assert!(m.start_encrypt(&[]).is_ok());
-}
-
-#[test]
-fn stream_modes_process_partial_chunks_across_updates() {
-    // кормим по 5 байт — хвосты гаммы должны стыковаться между update
-    let pt: Vec<u8> = (0..37u8).collect();
-    let c = PlusOneCipher;
-    let p = create_padding(PaddingKind::Pkcs7);
-
-    let mut whole = create_mode(ModeKind::Ctr);
-    whole.start_encrypt(&IV).unwrap();
-    let mut ct_whole = Vec::new();
-    whole.encrypt_update(&c, &pt, &mut ct_whole).unwrap();
-    whole.encrypt_finish(&c, p.as_ref(), &mut ct_whole).unwrap();
-
-    let mut chunked = create_mode(ModeKind::Ctr);
-    chunked.start_encrypt(&IV).unwrap();
-    let mut ct_chunked = Vec::new();
-    for piece in pt.chunks(5) {
-        chunked.encrypt_update(&c, piece, &mut ct_chunked).unwrap();
+    assert!(aead::open(cfg, &KEY, b"other", &msg).is_err());
+    assert!(aead::open(CipherConfig { mode: Ofb, ..cfg }, &KEY, b"chat", &msg).is_err());
+    for i in 0..msg.len() {
+        assert!(aead::open(cfg, &KEY, b"chat", &msg[..i]).is_err())
     }
-    chunked.encrypt_finish(&c, p.as_ref(), &mut ct_chunked).unwrap();
-
-    assert_eq!(ct_whole, ct_chunked);
-}
-
-#[test]
-fn block_modes_process_partial_chunks_across_updates() {
-    let pt: Vec<u8> = (0..53u8).map(|i| i.wrapping_mul(7)).collect();
-    let c = PlusOneCipher;
-    let p = create_padding(PaddingKind::Pkcs7);
-
-    let mut whole = create_mode(ModeKind::Cbc);
-    whole.start_encrypt(&IV).unwrap();
-    let mut ct_whole = Vec::new();
-    whole.encrypt_update(&c, &pt, &mut ct_whole).unwrap();
-    whole.encrypt_finish(&c, p.as_ref(), &mut ct_whole).unwrap();
-
-    let mut chunked = create_mode(ModeKind::Cbc);
-    chunked.start_encrypt(&IV).unwrap();
-    let mut ct_chunked = Vec::new();
-    for piece in pt.chunks(7) {
-        chunked.encrypt_update(&c, piece, &mut ct_chunked).unwrap();
-    }
-    chunked.encrypt_finish(&c, p.as_ref(), &mut ct_chunked).unwrap();
-
-    assert_eq!(ct_whole, ct_chunked);
-
-    let out = decrypt(&mut create_mode(ModeKind::Cbc), &ct_whole, &IV);
-    assert_eq!(out, pt);
 }

@@ -1,34 +1,14 @@
-use super::{BlockMode, ModeKind};
-use crate::{cipher::BlockCipher, errors::CryptoError};
-
-/// ECB: каждый блок независим, состояния кроме буфера нет, IV не используется.
-#[derive(Default)]
-pub struct EcbMode {
-    buf: Vec<u8>,
-}
-
-impl BlockMode for EcbMode {
-    fn buf(&mut self) -> &mut Vec<u8> {
-        &mut self.buf
-    }
-
-    fn set_iv(&mut self, iv: &[u8]) -> Result<(), CryptoError> {
-        if !iv.is_empty() {
-            return Err(CryptoError::InvalidIvLength {
-                expected: 0,
-                got: iv.len(),
-            });
-        }
-        Ok(())
-    }
-
-    fn step_encrypt(&mut self, cipher: &dyn BlockCipher, block: &mut [u8]) {
-        cipher.encrypt_block(block);
-    }
-
-    fn step_decrypt(&mut self, cipher: &dyn BlockCipher, block: &mut [u8]) {
-        cipher.decrypt_block(block);
+use super::*;
+pub(super) struct Ecb;
+impl CipherMode for Ecb {
+    fn apply(&mut self, c: &dyn BlockCipher, dir: Direction, input: &[Block], out: &mut [Block]) {
+        independent(out, |i| {
+            let mut b = input[i];
+            match dir {
+                Direction::Encrypt => c.encrypt_block(&mut b),
+                Direction::Decrypt => c.decrypt_block(&mut b),
+            }
+            b
+        })
     }
 }
-
-impl_block_api!(EcbMode, ModeKind::Ecb);

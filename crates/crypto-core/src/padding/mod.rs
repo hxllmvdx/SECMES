@@ -1,41 +1,39 @@
 use crate::errors::CryptoError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[repr(u8)]
 pub enum PaddingKind {
-    Zeros,
-    Pkcs7,
-    AnsiX923,
-    Iso10126,
+    Zeros = 1,
+    Pkcs7 = 2,
+    AnsiX923 = 3,
+    Iso10126 = 4,
 }
 
 pub trait Padding: Send + Sync {
     fn kind(&self) -> PaddingKind;
 
-    /// Сколько байт дописать к данным длиной `data_len`, чтобы итог был
-    /// кратен `block_size`. Всегда >= 1: при кратной длине добавляется
-    /// целый блок — иначе при дешифровке нечего было бы снимать.
-    fn pad_len(&self, data_len: usize, block_size: usize) -> usize {
-        let rem = data_len % block_size;
-        if rem == 0 {
-            block_size
-        } else {
-            block_size - rem
-        }
+    /// Aligned messages always receive one full block.
+    fn pad_len(&self, data_len: usize) -> usize {
+        crate::BLOCK_SIZE - data_len % crate::BLOCK_SIZE
     }
 
-    /// Дописывает паддинг в последний блок.
-    ///
-    /// Контракт: `block` — буфер последнего блока целиком, данные занимают
-    /// `block[..data_len]`, паддинг записывается в `block[data_len..]`.
-    /// `block.len()` равен размеру блока шифра, `block.len() - data_len`
-    /// и есть длина паддинга (>= 1; вызывающий код при кратной длине данных
-    /// обязан передать полностью свободный блок).
     fn apply(&self, block: &mut [u8], data_len: usize) -> Result<(), CryptoError>;
 
-    /// Снимает паддинг с последнего расшифрованного блока и возвращает
-    /// длину данных в нём. Битый паддинг — ошибка `CryptoError::InvalidPadding`
-    /// (кроме Zeros: там паддинг неотличим от данных, unpad не валидирует).
-    fn unpad(&self, block: &[u8]) -> Result<usize, CryptoError>;
+    /// Validate against the authenticated length, including for Zeros.
+    fn unpad<'a>(&self, block: &'a [u8], data_len: usize) -> Result<&'a [u8], CryptoError> {
+        if data_len >= block.len() || block.len() > 255 || !self.valid(&block[data_len..]) {
+            return Err(CryptoError::InvalidPadding);
+        }
+        Ok(&block[..data_len])
+    }
+    fn valid(&self, suffix: &[u8]) -> bool;
+}
+
+fn tail(block: &mut [u8], data_len: usize) -> Result<&mut [u8], CryptoError> {
+    if data_len >= block.len() || block.len() > 255 {
+        return Err(CryptoError::InvalidInput);
+    }
+    Ok(&mut block[data_len..])
 }
 
 pub fn create_padding(kind: PaddingKind) -> Box<dyn Padding> {

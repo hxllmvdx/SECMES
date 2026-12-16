@@ -33,13 +33,8 @@ const RFC_GRY: &str = "56FBF3CA366CC23E8157854C13C58D6AAC23F046ADA30F8353E74F330
 const RFC_GIRX: &str = "D6840F6B42F6EDAFD13116E0E12565202FEF8E9ECE7DCE03812464D04B9442DE";
 
 fn make_private(ecdh: &Ecdh, secret_hex: &str) -> EcdhPrivateKey {
-    let secret = hex_big(secret_hex);
-    let g = EcPoint::Affine {
-        x: ecdh.curve.gx.clone(),
-        y: ecdh.curve.gy.clone(),
-    };
-    let public = EcdhPublicKey(ecdh.scalar_mul(&secret, &g));
-    EcdhPrivateKey { secret, public }
+    ecdh.private_key(hex_bytes(secret_hex).try_into().unwrap())
+        .unwrap()
 }
 
 fn make_public(x_hex: &str, y_hex: &str) -> EcdhPublicKey {
@@ -55,7 +50,7 @@ fn rfc5903_initiator_public_key() {
     let ecdh = Ecdh::p256();
     let private = make_private(&ecdh, RFC_I);
     let expected = make_public(RFC_GIX, RFC_GIY);
-    assert_eq!(private.public.0, expected.0);
+    assert_eq!(private.public().0, expected.0);
 }
 
 /// RFC 5903 §8.1: приватный ключ респондента даёт эталонный публичный ключ.
@@ -64,7 +59,7 @@ fn rfc5903_responder_public_key() {
     let ecdh = Ecdh::p256();
     let private = make_private(&ecdh, RFC_R);
     let expected = make_public(RFC_GRX, RFC_GRY);
-    assert_eq!(private.public.0, expected.0);
+    assert_eq!(private.public().0, expected.0);
 }
 
 /// RFC 5903 §8.1: обе стороны получают эталонный общий секрет girx.
@@ -75,8 +70,8 @@ fn rfc5903_shared_secret_both_directions() {
     let bob = make_private(&ecdh, RFC_R);
     let expected = hex_bytes(RFC_GIRX);
 
-    let alice_secret = ecdh.shared_secret(&alice, &bob.public).unwrap();
-    let bob_secret = ecdh.shared_secret(&bob, &alice.public).unwrap();
+    let alice_secret = ecdh.shared_secret(&alice, bob.public()).unwrap();
+    let bob_secret = ecdh.shared_secret(&bob, alice.public()).unwrap();
 
     assert_eq!(alice_secret.as_slice(), expected.as_slice());
     assert_eq!(bob_secret.as_slice(), expected.as_slice());
@@ -89,12 +84,12 @@ fn generated_keypair_roundtrip() {
     let alice = ecdh.generate_keypair().unwrap();
     let bob = ecdh.generate_keypair().unwrap();
 
-    assert!(alice.secret >= BigUint::from(1u8) && alice.secret < ecdh.curve.n);
-    assert!(ecdh.is_on_curve(&alice.public.0));
-    assert!(ecdh.is_on_curve(&bob.public.0));
+    assert!(ecdh.private_key([0; 32]).is_err());
+    assert!(ecdh.is_on_curve(&alice.public().0));
+    assert!(ecdh.is_on_curve(&bob.public().0));
 
-    let s1 = ecdh.shared_secret(&alice, &bob.public).unwrap();
-    let s2 = ecdh.shared_secret(&bob, &alice.public).unwrap();
+    let s1 = ecdh.shared_secret(&alice, bob.public()).unwrap();
+    let s2 = ecdh.shared_secret(&bob, alice.public()).unwrap();
     assert_eq!(s1, s2);
 }
 
@@ -104,12 +99,12 @@ fn serialize_roundtrip() {
     let ecdh = Ecdh::p256();
     let key = ecdh.generate_keypair().unwrap();
 
-    let bytes = ecdh.serialize_public(&key.public).unwrap();
+    let bytes = ecdh.serialize_public(key.public()).unwrap();
     assert_eq!(bytes.len(), 65);
     assert_eq!(bytes[0], 0x04);
 
     let parsed = ecdh.deserialize_public(&bytes).unwrap();
-    assert_eq!(parsed.0, key.public.0);
+    assert_eq!(parsed.0, key.public().0);
 }
 
 /// Left-pad координат: точка с короткой x-координатой сериализуется в 65 байт.
@@ -120,8 +115,8 @@ fn serialize_roundtrip() {
 fn serialize_base_point() {
     let ecdh = Ecdh::p256();
     let g = EcdhPublicKey(EcPoint::Affine {
-        x: ecdh.curve.gx.clone(),
-        y: ecdh.curve.gy.clone(),
+        x: ecdh.curve().gx.clone(),
+        y: ecdh.curve().gy.clone(),
     });
     let bytes = ecdh.serialize_public(&g).unwrap();
     assert_eq!(bytes.len(), 65);
@@ -151,7 +146,9 @@ fn deserialize_rejects_bad_input() {
             x,
             y: y + BigUint::from(1u8),
         });
-        let bytes = ecdh.serialize_public(&tampered).unwrap();
+        assert!(ecdh.serialize_public(&tampered).is_err());
+        let mut bytes = ecdh.serialize_public(&bad_point).unwrap();
+        bytes[64] ^= 1;
         assert!(matches!(
             ecdh.deserialize_public(&bytes),
             Err(CryptoError::InvalidPublicKey)
@@ -195,16 +192,4 @@ fn shared_secret_rejects_infinity() {
         ecdh.shared_secret(&alice, &inf),
         Err(CryptoError::InvalidPublicKey)
     );
-}
-
-/// n * G == Infinity — sanity-проверка порядка подгруппы.
-#[test]
-fn order_times_generator_is_infinity() {
-    let ecdh = Ecdh::p256();
-    let g = EcPoint::Affine {
-        x: ecdh.curve.gx.clone(),
-        y: ecdh.curve.gy.clone(),
-    };
-    let n = ecdh.curve.n.clone();
-    assert_eq!(ecdh.scalar_mul(&n, &g), EcPoint::Infinity);
 }

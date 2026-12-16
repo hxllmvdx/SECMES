@@ -1,5 +1,5 @@
 use num_bigint::BigUint;
-use rand::Rng;
+use zeroize::Zeroizing;
 
 use crate::errors::CryptoError;
 
@@ -63,30 +63,45 @@ pub enum EcPoint {
 pub struct EcdhPublicKey(pub EcPoint);
 
 /// Приватный ключ ECDH — скаляр 1..n-1.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EcdhPrivateKey {
-    pub secret: BigUint,
-    pub public: EcdhPublicKey,
+    secret: Zeroizing<[u8; 32]>,
+    public: EcdhPublicKey,
+}
+impl EcdhPrivateKey {
+    pub fn public(&self) -> &EcdhPublicKey {
+        &self.public
+    }
+}
+
+// Jacobian (X:Y:Z) represents (X/Z², Y/Z³). Z=0 denotes infinity.
+#[derive(Default)]
+struct Jacobian {
+    x: BigUint,
+    y: BigUint,
+    z: BigUint,
 }
 
 pub struct Ecdh {
-    pub curve: CurveParams,
+    curve: &'static CurveParams,
 }
 
 impl Ecdh {
     pub fn p256() -> Self {
-        Self {
-            curve: CurveParams::p256(),
-        }
+        static P256: std::sync::LazyLock<CurveParams> = std::sync::LazyLock::new(CurveParams::p256);
+        Self { curve: &P256 }
+    }
+    pub fn curve(&self) -> &CurveParams {
+        self.curve
     }
 
     // ---- арифметика конечного поля (mod p) ----
 
-    pub fn field_add(&self, a: &BigUint, b: &BigUint) -> BigUint {
+    fn field_add(&self, a: &BigUint, b: &BigUint) -> BigUint {
         (a + b) % &self.curve.p
     }
 
-    pub fn field_sub(&self, a: &BigUint, b: &BigUint) -> BigUint {
+    fn field_sub(&self, a: &BigUint, b: &BigUint) -> BigUint {
         assert!(
             a < &self.curve.p && b < &self.curve.p,
             "field_sub: operands must be field elements (< p)"
@@ -94,11 +109,11 @@ impl Ecdh {
         (a + &self.curve.p - b) % &self.curve.p
     }
 
-    pub fn field_mul(&self, a: &BigUint, b: &BigUint) -> BigUint {
+    fn field_mul(&self, a: &BigUint, b: &BigUint) -> BigUint {
         (a * b) % &self.curve.p
     }
 
-    pub fn field_inv(&self, a: &BigUint) -> BigUint {
+    fn field_inv(&self, a: &BigUint) -> BigUint {
         assert!(
             a % &self.curve.p != BigUint::from(0u8),
             "zero has no multiplicative inverse"
@@ -107,92 +122,81 @@ impl Ecdh {
         a.modpow(&(&self.curve.p - BigUint::new_const(2)), &self.curve.p)
     }
 
-    // ---- операции над точками ----
-
-    fn calc_x(&self, x1: &BigUint, x2: &BigUint, lambda: &BigUint) -> BigUint {
-        self.field_sub(&self.field_sub(&self.field_mul(lambda, lambda), x1), x2)
-    }
-
-    fn calc_y(&self, x1: &BigUint, x3: &BigUint, y1: &BigUint, lambda: &BigUint) -> BigUint {
-        self.field_sub(&self.field_mul(lambda, &self.field_sub(x1, x3)), y1)
-    }
-
-    pub fn point_add(&self, p1: &EcPoint, p2: &EcPoint) -> EcPoint {
-        if p1.eq(&EcPoint::Infinity) {
-            return p2.clone();
-        } else if p2.eq(&EcPoint::Infinity) {
-            return p1.clone();
+    // P-256 has a=-3. Standard dbl-2001-b and mixed addition, with common
+    // factors cancelled. See https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-3.html
+    fn double(&self, q: &Jacobian) -> Jacobian {
+        if q.z == BigUint::ZERO || q.y == BigUint::ZERO {
+            return Jacobian::default();
         }
+        let p = &self.curve.p;
+        let delta = self.field_mul(&q.z, &q.z);
+        let gamma = self.field_mul(&q.y, &q.y);
+        let beta4 = (&q.x * &gamma * 4u32) % p;
+        let alpha = (self.field_sub(&q.x, &delta) * (&q.x + &delta) * 3u32) % p;
+        let x = self.field_sub(&self.field_mul(&alpha, &alpha), &((&beta4 * 2u32) % p));
+        let y = self.field_sub(
+            &self.field_mul(&alpha, &self.field_sub(&beta4, &x)),
+            &((&gamma * &gamma * 8u32) % p),
+        );
+        let z = (&q.y * &q.z * 2u32) % p;
+        Jacobian { x, y, z }
+    }
 
-        let (x1, y1) = match p1 {
-            EcPoint::Affine { x, y } => (x, y),
-            _ => unreachable!(),
-        };
-
-        let (x2, y2) = match p2 {
-            EcPoint::Affine { x, y } => (x, y),
-            _ => unreachable!(),
-        };
-
-        if x1 == x2 {
-            if y1 == y2 {
-                return self.point_double(p1);
+    fn add_affine(&self, q: &Jacobian, px: &BigUint, py: &BigUint) -> Jacobian {
+        if q.z == BigUint::ZERO {
+            return Jacobian {
+                x: px.clone(),
+                y: py.clone(),
+                z: BigUint::ONE,
+            };
+        }
+        let zz = self.field_mul(&q.z, &q.z);
+        let h = self.field_sub(&self.field_mul(px, &zz), &q.x);
+        let r = self.field_sub(&self.field_mul(py, &self.field_mul(&zz, &q.z)), &q.y);
+        if h == BigUint::ZERO {
+            return if r == BigUint::ZERO {
+                self.double(q)
             } else {
-                return EcPoint::Infinity;
+                Jacobian::default()
+            };
+        }
+        let hh = self.field_mul(&h, &h);
+        let hhh = self.field_mul(&hh, &h);
+        let v = self.field_mul(&q.x, &hh);
+        let x = self.field_sub(
+            &self.field_mul(&r, &r),
+            &self.field_add(&hhh, &self.field_add(&v, &v)),
+        );
+        let y = self.field_sub(
+            &self.field_mul(&r, &self.field_sub(&v, &x)),
+            &self.field_mul(&q.y, &hhh),
+        );
+        let z = self.field_mul(&q.z, &h);
+        Jacobian { x, y, z }
+    }
+
+    /// Left-to-right double-and-add with a single inversion at the end.
+    /// Educational implementation: BigUint and the bit loop are variable-time.
+    fn scalar_mul(&self, k: &BigUint, point: &EcPoint) -> EcPoint {
+        let EcPoint::Affine { x, y } = point else {
+            return EcPoint::Infinity;
+        };
+        let mut q = Jacobian::default();
+        for bit in (0..k.bits()).rev() {
+            q = self.double(&q);
+            if k.bit(bit) {
+                q = self.add_affine(&q, x, y)
             }
         }
-
-        let lambda = self.field_mul(
-            &self.field_sub(y2, y1),
-            &self.field_inv(&self.field_sub(x2, x1)),
-        );
-
-        let x3 = self.calc_x(x1, x2, &lambda);
-        let y3 = self.calc_y(x1, &x3, y1, &lambda);
-
-        EcPoint::Affine { x: x3, y: y3 }
-    }
-
-    pub fn point_double(&self, p: &EcPoint) -> EcPoint {
-        let (x, y) = match p {
-            EcPoint::Affine { x, y } => (x, y),
-            EcPoint::Infinity => return EcPoint::Infinity,
-        };
-
-        if *y == BigUint::ZERO {
+        if q.z == BigUint::ZERO {
             return EcPoint::Infinity;
         }
-
-        let lambda = self.field_mul(
-            &self.field_add(
-                &self.field_mul(&self.field_mul(x, x), &BigUint::new_const(3)),
-                &self.curve.a,
-            ),
-            &self.field_inv(&self.field_mul(y, &BigUint::new_const(2))),
-        );
-
-        let x3 = self.calc_x(x, x, &lambda);
-        let y3 = self.calc_y(x, &x3, y, &lambda);
-
-        EcPoint::Affine { x: x3, y: y3 }
-    }
-
-    /// Скалярное умножение k * P, double-and-add.
-    pub fn scalar_mul(&self, k: &BigUint, point: &EcPoint) -> EcPoint {
-        let mut res = EcPoint::Infinity;
-        let mut q = point.clone();
-        let mut count = k.clone();
-
-        while count > BigUint::ZERO {
-            if count.bit(0) {
-                res = self.point_add(&res, &q);
-            }
-
-            q = self.point_double(&q);
-            count >>= 1;
+        let inv = self.field_inv(&q.z);
+        let inv2 = self.field_mul(&inv, &inv);
+        EcPoint::Affine {
+            x: self.field_mul(&q.x, &inv2),
+            y: self.field_mul(&q.y, &self.field_mul(&inv2, &inv)),
         }
-
-        res
     }
 
     /// Проверка, что точка лежит на кривой (и не Infinity).
@@ -218,35 +222,29 @@ impl Ecdh {
 
     // ---- протокол ECDH ----
 
-    /// Генерация пары ключей: случайный скаляр 1..n-1 (rejection sampling),
-    /// публичный ключ = secret * G.
-    pub fn generate_keypair(&self) -> Result<EcdhPrivateKey, CryptoError> {
-        const MAX_ATTEMPTS: usize = 1024;
-
-        let mut rng = rand::rng();
+    pub fn private_key(&self, bytes: [u8; 32]) -> Result<EcdhPrivateKey, CryptoError> {
+        let secret = Zeroizing::new(bytes);
+        let k = BigUint::from_bytes_be(&*secret);
+        if k == BigUint::ZERO || k >= self.curve.n {
+            return Err(CryptoError::InvalidInput);
+        }
         let g = EcPoint::Affine {
             x: self.curve.gx.clone(),
             y: self.curve.gy.clone(),
         };
+        Ok(EcdhPrivateKey {
+            secret,
+            public: EcdhPublicKey(self.scalar_mul(&k, &g)),
+        })
+    }
 
-        for _ in 0..MAX_ATTEMPTS {
-            let mut bytes = [0u8, 32];
-            rng.fill_bytes(&mut bytes);
-
-            let private_key = BigUint::from_bytes_be(&bytes);
-
-            if private_key >= BigUint::ONE && private_key < self.curve.n {
-                let public_key = self.scalar_mul(&private_key, &g);
-                return Ok(EcdhPrivateKey {
-                    secret: private_key,
-                    public: EcdhPublicKey(public_key),
-                });
+    pub fn generate_keypair(&self) -> Result<EcdhPrivateKey, CryptoError> {
+        for _ in 0..1024 {
+            if let Ok(key) = self.private_key(crate::random()?) {
+                return Ok(key);
             }
         }
-
-        Err(CryptoError::Dh(
-            "failed to generate keypair: rejection sampling exceeded attempt limit",
-        ))
+        Err(CryptoError::Random)
     }
 
     /// Общий секрет: x-координата (private.secret * peer_public), 32 байта.
@@ -259,13 +257,13 @@ impl Ecdh {
             return Err(CryptoError::InvalidPublicKey);
         }
 
-        let point = self.scalar_mul(&private.secret, &peer_public.0);
+        let point = self.scalar_mul(&BigUint::from_bytes_be(&*private.secret), &peer_public.0);
         let x = match point {
             EcPoint::Affine { x, .. } => x,
             EcPoint::Infinity => {
                 return Err(CryptoError::Dh(
                     "got infinity point during calculation of shared_secret",
-                ))
+                ));
             }
         };
 
@@ -292,10 +290,9 @@ impl Ecdh {
         let x_bytes = x.to_bytes_be();
         let y_bytes = y.to_bytes_be();
 
-        assert!(
-            x_bytes.len() <= 32 && y_bytes.len() <= 32,
-            "coordinates of a curve point must fit in 32 bytes"
-        );
+        if !self.is_on_curve(&key.0) {
+            return Err(CryptoError::InvalidPublicKey);
+        }
 
         let mut result = Vec::with_capacity(65);
         result.push(0x04);
@@ -334,5 +331,26 @@ impl Ecdh {
         }
 
         Ok(EcdhPublicKey(point))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn generator_uses_full_scalar_buffer() {
+        let key = Ecdh::p256().generate_keypair().unwrap();
+        assert_ne!(&key.secret[..16], &[0; 16]);
+    }
+    /// n * G == Infinity — sanity-проверка порядка подгруппы.
+    #[test]
+    fn order_times_generator_is_infinity() {
+        let ecdh = Ecdh::p256();
+        let g = EcPoint::Affine {
+            x: ecdh.curve().gx.clone(),
+            y: ecdh.curve().gy.clone(),
+        };
+        let n = ecdh.curve().n.clone();
+        assert_eq!(ecdh.scalar_mul(&n, &g), EcPoint::Infinity);
     }
 }

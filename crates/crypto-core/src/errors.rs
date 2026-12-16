@@ -26,4 +26,20 @@ pub enum CryptoError {
 
     #[error("operation was cancelled")]
     Cancelled,
+
+    #[error("I/O error: {0}")]
+    Io(std::io::ErrorKind),
+    #[error("system random source failed")]
+    Random,
+    #[error("invalid or already consumed message key")]
+    InvalidMessage,
+    #[error("too many skipped messages")]
+    SkipLimit,
+    #[error("invalid prekey signature")]
+    InvalidSignature,
+}
+impl From<std::io::Error> for CryptoError {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e.kind())
+    }
 }

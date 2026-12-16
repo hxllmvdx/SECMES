@@ -8,20 +8,11 @@ impl Padding for ZerosPadding {
         PaddingKind::Zeros
     }
     fn apply(&self, block: &mut [u8], data_len: usize) -> Result<(), CryptoError> {
-        if data_len > block.len() {
-            return Err(CryptoError::InvalidInput);
-        }
-        block[data_len..].fill(0);
+        let suffix = super::tail(block, data_len)?;
+        suffix.fill(0);
         Ok(())
     }
-    fn unpad(&self, block: &[u8]) -> Result<usize, CryptoError> {
-        if block.is_empty() {
-            return Err(CryptoError::InvalidPadding);
-        }
-        match block.iter().rposition(|&b| b != 0) {
-            Some(pos) => Ok(pos + 1),
-            None => Ok(0),
-        }
+    fn valid(&self, suffix: &[u8]) -> bool {
+        !suffix.is_empty() && suffix.iter().all(|&b| b == 0)
     }
 }
-

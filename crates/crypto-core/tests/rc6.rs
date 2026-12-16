@@ -1,5 +1,5 @@
-use crypto_core::cipher::rc6::RC6;
 use crypto_core::cipher::BlockCipher;
+use crypto_core::cipher::rc6::RC6;
 
 fn hex(s: &str) -> [u8; 16] {
     let mut out = [0u8; 16];

@@ -1,45 +1,21 @@
-use super::{take_iv16, ModeKind, StreamMode};
-use crate::{cipher::BlockCipher, errors::CryptoError};
-
-/// CTR: гамма = E(counter), счётчик растёт на 1 каждый блок (big-endian).
-#[derive(Default)]
-pub struct CtrMode {
-    counter: [u8; 16],
-    ks: [u8; 16],
-    ks_used: usize,
+use super::*;
+pub(super) struct Counter {
+    value: u128,
+    step: u128,
 }
-
-impl StreamMode for CtrMode {
-    fn set_iv(&mut self, iv: &[u8]) -> Result<(), CryptoError> {
-        self.counter = take_iv16(iv)?;
-        Ok(())
-    }
-
-    fn keystream_next(&mut self, cipher: &dyn BlockCipher) -> [u8; 16] {
-        let mut ks = self.counter;
-        cipher.encrypt_block(&mut ks);
-        for b in self.counter.iter_mut().rev() {
-            let (v, carry) = b.overflowing_add(1);
-            *b = v;
-            if !carry {
-                break;
-            }
-        }
-        ks
-    }
-
-    fn ks_buf(&self) -> [u8; 16] {
-        self.ks
-    }
-    fn set_ks_buf(&mut self, ks: [u8; 16]) {
-        self.ks = ks;
-    }
-    fn ks_used(&self) -> usize {
-        self.ks_used
-    }
-    fn set_ks_used(&mut self, used: usize) {
-        self.ks_used = used;
+impl Counter {
+    pub(super) fn new(value: u128, step: u128) -> Self {
+        Self { value, step }
     }
 }
-
-impl_stream_api!(CtrMode, ModeKind::Ctr);
+impl CipherMode for Counter {
+    fn apply(&mut self, c: &dyn BlockCipher, _: Direction, input: &[Block], out: &mut [Block]) {
+        let at = |i: usize| self.value.wrapping_add(self.step.wrapping_mul(i as u128));
+        independent(out, |i| {
+            let mut block = at(i).to_be_bytes();
+            c.encrypt_block(&mut block);
+            xor(input[i], block)
+        });
+        self.value = at(input.len());
+    }
+}

@@ -1,4 +1,4 @@
-use super::{BlockCipher, BLOCK_SIZE};
+use super::{Block, BlockCipher};
 use crate::errors::CryptoError;
 
 const ROUNDS: usize = 32;
@@ -42,10 +42,7 @@ impl Serpent {
             });
         }
 
-        let mut key_arr = [0u8; 32];
-        key_arr.copy_from_slice(key);
-
-        let round_keys = Self::expand_key(&key_arr);
+        let round_keys = Self::expand_key(key.try_into().expect("checked key length"));
         Ok(Serpent { round_keys })
     }
 
@@ -73,21 +70,22 @@ impl Serpent {
                 ],
             );
         }
+        zeroize::Zeroize::zeroize(&mut w);
         round_keys
     }
 
     fn sbox_words(sbox: &[u8; 16], x: [u32; 4]) -> [u32; 4] {
         let mut out = [0u32; 4];
-        for k in 0..32 {
-            let v = ((x[0] >> k) & 1)
-                | (((x[1] >> k) & 1) << 1)
-                | (((x[2] >> k) & 1) << 2)
-                | (((x[3] >> k) & 1) << 3);
-            let s = sbox[v as usize] as u32;
-            out[0] |= (s & 1) << k;
-            out[1] |= ((s >> 1) & 1) << k;
-            out[2] |= ((s >> 2) & 1) << k;
-            out[3] |= ((s >> 3) & 1) << k;
+        // A mask selects all lanes with the same four input bits. Each
+        // lookup has a public index and handles 32 substitutions at once.
+        let [a, b, c, d] = x;
+        let low = [!a & !b, a & !b, !a & b, a & b];
+        let high = [!c & !d, c & !d, !c & d, c & d];
+        for (i, &value) in sbox.iter().enumerate() {
+            let lanes = low[i & 3] & high[i >> 2];
+            for (bit, word) in out.iter_mut().enumerate() {
+                *word |= lanes & 0u32.wrapping_sub(((value >> bit) & 1) as u32);
+            }
         }
         out
     }
@@ -124,20 +122,7 @@ impl Serpent {
 }
 
 impl BlockCipher for Serpent {
-    fn name(&self) -> &'static str {
-        "serpent"
-    }
-
-    fn key_len(&self) -> usize {
-        Self::KEY_LEN
-    }
-
-    fn encrypt_block(&self, block: &mut [u8]) {
-        assert_eq!(
-            block.len(),
-            BLOCK_SIZE,
-            "block cipher operates on 16-byte blocks"
-        );
+    fn encrypt_block(&self, block: &mut Block) {
         let mut x = [0u32; 4];
         for j in 0..4 {
             x[j] = u32::from_le_bytes([
@@ -166,12 +151,7 @@ impl BlockCipher for Serpent {
         }
     }
 
-    fn decrypt_block(&self, block: &mut [u8]) {
-        assert_eq!(
-            block.len(),
-            BLOCK_SIZE,
-            "block cipher operates on 16-byte blocks"
-        );
+    fn decrypt_block(&self, block: &mut Block) {
         let mut x = [0u32; 4];
         for j in 0..4 {
             x[j] = u32::from_le_bytes([
@@ -199,15 +179,9 @@ impl BlockCipher for Serpent {
             block[4 * j..4 * j + 4].copy_from_slice(&x[j].to_le_bytes());
         }
     }
-
-    fn validate_key(&self, key: &[u8]) -> Result<(), CryptoError> {
-        if key.len() == Self::KEY_LEN {
-            Ok(())
-        } else {
-            Err(CryptoError::InvalidKeyLength {
-                expected: Self::KEY_LEN,
-                got: key.len(),
-            })
-        }
+}
+impl Drop for Serpent {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.round_keys);
     }
 }

@@ -6,22 +6,17 @@ pub mod serpent;
 pub const BLOCK_SIZE: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[repr(u8)]
 pub enum CipherKind {
-    Rc6,
-    Serpent,
+    Rc6 = 1,
+    Serpent = 2,
 }
 
+pub type Block = [u8; BLOCK_SIZE];
+
 pub trait BlockCipher: Send + Sync {
-    fn name(&self) -> &'static str;
-    fn block_size(&self) -> usize {
-        BLOCK_SIZE
-    }
-    fn key_len(&self) -> usize;
-
-    fn encrypt_block(&self, block: &mut [u8]);
-    fn decrypt_block(&self, block: &mut [u8]);
-
-    fn validate_key(&self, key: &[u8]) -> Result<(), CryptoError>;
+    fn encrypt_block(&self, block: &mut Block);
+    fn decrypt_block(&self, block: &mut Block);
 }
 
 pub fn create_cipher(kind: CipherKind, key: &[u8]) -> Result<Box<dyn BlockCipher>, CryptoError> {

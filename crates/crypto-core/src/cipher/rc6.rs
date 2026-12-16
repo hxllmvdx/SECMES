@@ -1,4 +1,4 @@
-use super::{BlockCipher, BLOCK_SIZE};
+use super::{Block, BlockCipher};
 use crate::errors::CryptoError;
 
 const P32: u32 = 0xB7E15163;
@@ -51,6 +51,7 @@ impl RC6 {
             j = (j + 1) % l.len();
         }
 
+        zeroize::Zeroize::zeroize(&mut l);
         Ok(Self { s })
     }
 
@@ -63,17 +64,7 @@ impl RC6 {
 }
 
 impl BlockCipher for RC6 {
-    fn name(&self) -> &'static str {
-        "rc6"
-    }
-
-    fn key_len(&self) -> usize {
-        Self::KEY_LEN
-    }
-
-    fn encrypt_block(&self, block: &mut [u8]) {
-        assert_eq!(block.len(), BLOCK_SIZE, "RC6 operates on 16-byte blocks");
-
+    fn encrypt_block(&self, block: &mut Block) {
         let mut a = u32::from_le_bytes([block[0], block[1], block[2], block[3]]);
         let mut b = u32::from_le_bytes([block[4], block[5], block[6], block[7]]);
         let mut c = u32::from_le_bytes([block[8], block[9], block[10], block[11]]);
@@ -110,13 +101,7 @@ impl BlockCipher for RC6 {
         block[12..16].copy_from_slice(&d.to_le_bytes());
     }
 
-    fn decrypt_block(&self, block: &mut [u8]) {
-        assert_eq!(
-            block.len(),
-            BLOCK_SIZE,
-            "block cipher operates on 16-byte blocks"
-        );
-
+    fn decrypt_block(&self, block: &mut Block) {
         let mut a = u32::from_le_bytes([block[0], block[1], block[2], block[3]]);
         let mut b = u32::from_le_bytes([block[4], block[5], block[6], block[7]]);
         let mut c = u32::from_le_bytes([block[8], block[9], block[10], block[11]]);
@@ -152,15 +137,9 @@ impl BlockCipher for RC6 {
         block[8..12].copy_from_slice(&c.to_le_bytes());
         block[12..16].copy_from_slice(&d.to_le_bytes());
     }
-
-    fn validate_key(&self, key: &[u8]) -> Result<(), CryptoError> {
-        if key.len() == Self::KEY_LEN {
-            Ok(())
-        } else {
-            Err(CryptoError::InvalidKeyLength {
-                expected: Self::KEY_LEN,
-                got: key.len(),
-            })
-        }
+}
+impl Drop for RC6 {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.s);
     }
 }
