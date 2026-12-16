@@ -1,0 +1,31 @@
+name: secmes
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: secmes
+      POSTGRES_USER: secmes
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?use scripts/dev.sh}
+    ports:
+      - "127.0.0.1:${PG_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U secmes -d secmes"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  rabbit:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: secmes
+      RABBITMQ_DEFAULT_PASS: ${MQ_PASSWORD:?use scripts/dev.sh}
+    ports:
+      - "127.0.0.1:${MQ_PORT:-55672}:5672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 3s
+      timeout: 6s
+      retries: 30
+volumes:
+  pgdata:

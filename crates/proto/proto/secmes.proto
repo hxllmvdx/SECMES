@@ -1,0 +1,104 @@
+syntax = "proto3";
+package secmes.v1;
+
+message Empty {}
+message Id { string id = 1; }
+message Login { string login = 1; }
+message Credentials { string login = 1; string password = 2; }
+message User { string id = 1; string login = 2; }
+message Tokens { User user = 1; string access = 2; string refresh = 3; uint32 expires_in = 4; }
+message RefreshToken { string refresh = 1; }
+service Auth {
+  rpc Register(Credentials) returns (User);
+  rpc Login(Credentials) returns (Tokens);
+  rpc Refresh(RefreshToken) returns (Tokens);
+  rpc Logout(Empty) returns (Empty);
+}
+
+message Contact { User peer = 1; string status = 2; bool incoming = 3; }
+message ContactList { repeated Contact contacts = 1; }
+message Decision { string user_id = 1; bool accept = 2; }
+service Contacts {
+  rpc FindByLogin(Login) returns (User);
+  rpc Request(Id) returns (Empty);
+  rpc Respond(Decision) returns (Empty);
+  rpc Remove(Id) returns (Empty);
+  rpc List(Empty) returns (ContactList);
+}
+
+message Identity { bytes dh = 1; bytes signing = 2; }
+message PreKey {
+  uint32 signed_id = 1;
+  bytes signed_key = 2;
+  bytes signature = 3;
+  uint32 one_time_id = 4;
+  bytes one_time_key = 5;
+}
+message Upload { Identity identity = 1; repeated PreKey keys = 2; }
+message Bundle { Identity identity = 1; PreKey key = 2; }
+service Keys {
+  rpc PublishIdentity(Identity) returns (Empty);
+  rpc UploadBundles(Upload) returns (Empty);
+  rpc GetIdentity(Id) returns (Identity);
+  rpc ClaimBundle(Id) returns (Bundle); // room_id
+}
+
+enum Cipher { CIPHER_UNSPECIFIED = 0; RC6 = 1; SERPENT = 2; }
+enum Mode { MODE_UNSPECIFIED = 0; ECB = 1; CBC = 2; PCBC = 3; CFB = 4; OFB = 5; CTR = 6; RANDOM_DELTA = 7; }
+enum Padding { PADDING_UNSPECIFIED = 0; ZEROS = 1; PKCS7 = 2; ANSI_X923 = 3; ISO10126 = 4; }
+message Suite { Cipher cipher = 1; Mode mode = 2; Padding padding = 3; }
+message CreateRoom { string request_id = 1; string peer_id = 2; Suite suite = 3; }
+message Room { string id = 1; string creator_id = 2; string guest_id = 3; Suite suite = 4; string status = 5; }
+message RoomList { repeated Room rooms = 1; }
+service Rooms {
+  rpc Create(CreateRoom) returns (Room);
+  rpc Get(Id) returns (Room);
+  rpc List(Empty) returns (RoomList);
+  rpc Close(Id) returns (Empty);
+}
+
+enum Kind { KIND_UNSPECIFIED = 0; INVITATION = 1; MESSAGE = 2; FILE_START = 3; FILE_CHUNK = 4; }
+message Envelope {
+  string room_id = 1;
+  string packet_id = 2;
+  Kind kind = 3;
+  bytes payload = 4;
+  string transfer_id = 5;
+  uint64 index = 6;
+  uint32 version = 7;
+}
+message Disconnect { string room_id = 1; string target_id = 2; } // empty target = both
+message Cancel { string room_id = 1; string transfer_id = 2; }
+message ClientFrame {
+  oneof action {
+    string join = 1;
+    string leave = 2;
+    Disconnect disconnect = 3;
+    Envelope send = 4;
+    string receipt = 5;
+    string reject = 6;
+    Cancel cancel = 7;
+  }
+}
+message Incoming { string delivery_id = 1; Envelope envelope = 2; }
+message Failure { string id = 1; string code = 2; }
+message Snapshot { repeated Contact contacts = 1; repeated Room rooms = 2; }
+message ServerFrame {
+  oneof event {
+    Snapshot snapshot = 1;
+    string contact_changed = 2;
+    string room_changed = 3;
+    string joined = 4;
+    string left = 5;
+    string peer_ready = 6;
+    Incoming incoming = 7;
+    string accepted = 8;
+    string delivered = 9;
+    Failure failed = 10;
+    Cancel cancelled = 11;
+    string peer_left = 12;
+  }
+}
+service Delivery {
+  rpc Tunnel(stream ClientFrame) returns (stream ServerFrame);
+}
