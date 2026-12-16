@@ -33,6 +33,7 @@ impl RatchetHeader {
     }
 }
 #[derive(Clone)]
+#[cfg_attr(feature = "local-state", derive(Serialize, Deserialize))]
 struct Chain {
     key: Key,
     next: u32,
@@ -54,6 +55,7 @@ impl Chain {
     }
 }
 #[derive(Clone)]
+#[cfg_attr(feature = "local-state", derive(Serialize, Deserialize))]
 struct Chains {
     local: EcdhPrivateKey,
     peer: Vec<u8>,
@@ -89,6 +91,7 @@ impl Chains {
         Ok(())
     }
 }
+#[cfg_attr(feature = "local-state", derive(Serialize, Deserialize))]
 pub struct RatchetState {
     config: CipherConfig,
     chains: Chains,

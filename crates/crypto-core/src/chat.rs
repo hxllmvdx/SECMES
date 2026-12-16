@@ -23,6 +23,7 @@ pub struct Invitation {
 }
 
 /// In-memory device keys. Each issued bundle is intended for one chat.
+#[cfg_attr(feature = "local-state", derive(Serialize, Deserialize))]
 pub struct Device {
     identity: IdentityKeyPair,
     signed: SignedPreKey,
@@ -104,6 +105,7 @@ impl Device {
         Ok((chat, pt))
     }
 }
+#[cfg_attr(feature = "local-state", derive(Serialize, Deserialize))]
 pub struct Chat {
     state: RatchetState,
     context: Vec<u8>,

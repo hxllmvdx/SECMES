@@ -150,16 +150,26 @@ impl pb::auth_server::Auth for Api {
         self.attempts.check(&r)?;
         let c = r.into_inner();
         let normalized = normalize(&c.login)?;
+        let name = c.display_name.trim();
+        let name = if name.is_empty() {
+            c.login.trim()
+        } else {
+            name
+        };
+        if name.chars().count() > 48 || name.chars().any(char::is_control) {
+            return Err(Status::invalid_argument("invalid display name"));
+        }
         let phc = password(c.password, None).await?;
         let user = pb::User {
             id: id(),
             login: c.login.trim().to_owned(),
+            display_name: name.to_owned(),
         };
-        sqlx::query("INSERT INTO users(id,login,normalized,password_phc) VALUES($1,$2,$3,$4)")
+        sqlx::query("INSERT INTO users(id,login,normalized,password_phc,display_name) VALUES($1,$2,$3,$4,$5)")
             .bind(&user.id)
             .bind(&user.login)
             .bind(normalized)
-            .bind(phc)
+            .bind(phc).bind(&user.display_name)
             .execute(&self.db)
             .await
             .map_err(db_error)?;
@@ -168,23 +178,32 @@ impl pb::auth_server::Auth for Api {
     async fn login(&self, r: Request<pb::Credentials>) -> Rpc<pb::Tokens> {
         self.attempts.check(&r)?;
         let c = r.into_inner();
-        let row: Option<(String, String, String)> =
-            sqlx::query_as("SELECT id,login,password_phc FROM users WHERE normalized=$1")
-                .bind(normalize(&c.login)?)
-                .fetch_optional(&self.db)
-                .await
-                .map_err(db_error)?;
-        let Some((id, login, phc)) = row else {
+        let row: Option<(String, String, String, String)> = sqlx::query_as(
+            "SELECT id,login,display_name,password_phc FROM users WHERE normalized=$1",
+        )
+        .bind(normalize(&c.login)?)
+        .fetch_optional(&self.db)
+        .await
+        .map_err(db_error)?;
+        let Some((id, login, display_name, phc)) = row else {
             password(c.password, None).await?;
             return Err(unauthorized());
         };
         password(c.password, Some(phc)).await?;
-        self.issue(pb::User { id, login }, None).await
+        self.issue(
+            pb::User {
+                id,
+                login,
+                display_name,
+            },
+            None,
+        )
+        .await
     }
     async fn refresh(&self, r: Request<pb::RefreshToken>) -> Rpc<pb::Tokens> {
         let hash = digest(&r.get_ref().refresh);
-        let (id, login) = sqlx::query_as(
-            "SELECT id, login FROM users
+        let (id, login, display_name) = sqlx::query_as(
+            "SELECT id, login, display_name FROM users
              JOIN sessions ON user_id=id
              WHERE refresh_hash=$1 AND refresh_until>now()",
         )
@@ -193,7 +212,15 @@ impl pb::auth_server::Auth for Api {
         .await
         .map_err(db_error)?
         .ok_or_else(unauthorized)?;
-        self.issue(pb::User { id, login }, Some(hash)).await
+        self.issue(
+            pb::User {
+                id,
+                login,
+                display_name,
+            },
+            Some(hash),
+        )
+        .await
     }
     async fn logout(&self, r: Request<pb::Empty>) -> Rpc<pb::Empty> {
         let _gate = self.changes.lock().await;

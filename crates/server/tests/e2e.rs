@@ -38,6 +38,7 @@ async fn account(channel: Channel, name: &str) -> Tokens {
     let login = Credentials {
         login: name.into(),
         password: uuid(),
+        display_name: String::new(),
     };
     c.register(login.clone()).await.unwrap();
     let mut duplicate = login.clone();

@@ -3,6 +3,10 @@ name = "crypto-core"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+# Secret serialization is opt-in and only used for encrypted desktop snapshots.
+local-state = ["ed25519-dalek/serde", "zeroize/serde"]
+
 [dependencies]
 thiserror = "2.0.21"
 serde = { version = "1.0.229", features = ["derive"] }

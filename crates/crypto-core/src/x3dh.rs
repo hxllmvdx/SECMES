@@ -6,6 +6,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+#[cfg_attr(feature = "local-state", derive(Serialize, Deserialize))]
 pub struct IdentityKeyPair {
     dh: EcdhPrivateKey,
     signing: SigningKey,
@@ -36,11 +37,13 @@ impl IdentityKeyPair {
         Ok(SignedPreKey { id, key, signature })
     }
 }
+#[cfg_attr(feature = "local-state", derive(Serialize, Deserialize))]
 pub struct SignedPreKey {
     id: u32,
     pub(crate) key: EcdhPrivateKey,
     signature: Signature,
 }
+#[cfg_attr(feature = "local-state", derive(Serialize, Deserialize))]
 pub struct OneTimePreKey {
     id: u32,
     key: EcdhPrivateKey,

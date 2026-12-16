@@ -4,8 +4,8 @@ package secmes.v1;
 message Empty {}
 message Id { string id = 1; }
 message Login { string login = 1; }
-message Credentials { string login = 1; string password = 2; }
-message User { string id = 1; string login = 2; }
+message Credentials { string login = 1; string password = 2; string display_name = 3; }
+message User { string id = 1; string login = 2; string display_name = 3; }
 message Tokens { User user = 1; string access = 2; string refresh = 3; uint32 expires_in = 4; }
 message RefreshToken { string refresh = 1; }
 service Auth {

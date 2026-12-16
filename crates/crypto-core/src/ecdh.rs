@@ -68,6 +68,21 @@ pub struct EcdhPrivateKey {
     secret: Zeroizing<[u8; 32]>,
     public: EcdhPublicKey,
 }
+// Only for encrypted device snapshots. Never send private keys over IPC or gRPC.
+#[cfg(feature = "local-state")]
+impl serde::Serialize for EcdhPrivateKey {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        serde::Serialize::serialize(&*self.secret, s)
+    }
+}
+#[cfg(feature = "local-state")]
+impl<'de> serde::Deserialize<'de> for EcdhPrivateKey {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ecdh::p256()
+            .private_key(serde::Deserialize::deserialize(d)?)
+            .map_err(serde::de::Error::custom)
+    }
+}
 impl EcdhPrivateKey {
     pub fn public(&self) -> &EcdhPublicKey {
         &self.public
