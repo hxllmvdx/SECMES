@@ -1,35 +1,915 @@
-:root {
-  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-
-  color: #0f0f0f;
-  background-color: #f6f6f6;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
+#secmes {
+  color-scheme: light dark;
+  --paper: light-dark(#fff, #1d1c30);
+  --sky: light-dark(#f2f3fc, #121327);
+  --ink: light-dark(#201c38, #f4f3ff);
+  --sub: light-dark(#686880, #b4b4d2);
+  --line: light-dark(#e8e7f3, #333451);
+  --brand: #5621ad;
+  --blue: #245ad6;
+  --gradient: linear-gradient(125deg, var(--brand), var(--blue));
+  --tone: light-dark(#5132b5, #b5afff);
+  --rail: #23144f;
+  --pick: light-dark(#efecff, #322c57);
+  --bad: light-dark(#c63f46, #ff908c);
+  --rad: 16px;
+  --scale: 14px;
+  --gap: 12px;
+  position: relative;
+  font:
+    400 var(--scale)/1.42 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Arial,
+    sans-serif;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  overflow: hidden;
+  container-type: inline-size;
+  isolation: isolate;
 }
-
-.container {
+#secmes * {
+  box-sizing: border-box;
+}
+#secmes :is(button, input, select) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
   margin: 0;
-  padding-top: 10vh;
+}
+#secmes button {
+  background: none;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  transition:
+    background 0.15s,
+    filter 0.15s;
+  text-align: left;
+}
+#secmes button:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+#secmes button:active {
+  filter: brightness(0.93);
+}
+#secmes button:disabled {
+  opacity: 0.55;
+}
+#secmes [hidden] {
+  display: none !important;
+}
+#secmes svg {
+  display: block;
+  flex-shrink: 0;
+}
+#secmes .ic {
+  width: 19px;
+  height: 19px;
+  vertical-align: middle;
+  display: inline-block;
+}
+#secmes .sm .ic {
+  width: 15px;
+  height: 15px;
+}
+#secmes .shell {
+  height: clamp(600px, 71cqw, 710px);
+  display: grid;
+  grid-template-columns: 64px clamp(248px, 29cqw, 304px) minmax(0, 1fr);
+}
+#secmes .rail,
+#secmes .side,
+#secmes .room {
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+}
+#secmes .rail {
+  background: linear-gradient(164deg, #321058 0%, #30217b 46%, #163d90 100%);
+  color: #d2d3ff;
+  align-items: center;
+  padding: 17px 0 15px;
+  gap: 14px;
+}
+#secmes .logo {
+  color: var(--tone);
+  margin: 0 auto 17px;
+  width: 34px;
+}
+#secmes .rail button {
+  position: relative;
+  border-radius: 13px;
+  width: 42px;
+  height: 42px;
+}
+#secmes .rail .icon {
+  color: inherit;
+}
+#secmes .rail .ic {
+  width: 22px;
+  height: 22px;
+}
+#secmes .rail .logo {
+  color: #f5efff;
+}
+#secmes .rail .chosen {
+  color: #fff;
+  background: #ffffff30;
+  box-shadow: inset 0 0 0 1px #ffffff18;
+}
+#secmes .mark {
+  position: absolute;
+  background: #9cdfff;
+  border: 2px solid #302060;
+  width: 11px;
+  height: 11px;
+  top: 5px;
+  right: 5px;
+  border-radius: 50%;
+}
+#secmes .grow {
+  flex: 1;
+  min-width: 0;
+}
+#secmes .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+#secmes .side {
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+}
+#secmes .top {
+  padding: 18px 17px 13px;
+}
+#secmes h2,
+#secmes h3,
+#secmes p {
+  margin: 0;
+  color: inherit;
+}
+#secmes h2 {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+#secmes h3 {
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+}
+#secmes b,
+#secmes strong {
+  font-weight: 600;
+}
+#secmes .icon {
+  width: 35px;
+  height: 35px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  color: var(--sub);
+}
+#secmes .primary,
+#secmes .send {
+  background: var(--gradient);
+  color: #fff;
+  font-weight: 630;
+}
+#secmes .primary:hover,
+#secmes .send:hover {
+  background: var(--gradient);
+  filter: brightness(1.13);
+}
+#secmes .sub,
+#secmes small {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#secmes .eyebrow {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.105em;
+  text-transform: uppercase;
+  color: var(--sub);
+  padding: 13px 11px 6px;
+}
+#secmes .list {
+  padding: 0 7px 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#secmes .person {
+  width: 100%;
+  padding: var(--gap) 10px;
+  gap: 11px;
+  border-radius: 12px;
+  line-height: 1.45;
+  margin-bottom: 2px;
+}
+#secmes .picked {
+  background: var(--pick);
+}
+#secmes .person .row {
+  gap: 4px;
+}
+#secmes .person small {
+  font-size: 11px;
+  flex: none;
+}
+#secmes .ell {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+#secmes .snippet {
+  margin-top: 4px;
+  color: var(--sub);
+  font-size: 13px;
+}
+#secmes .count {
+  background: var(--gradient);
+  color: #fff;
+  min-width: 18px;
+  font-size: 11px;
+  border-radius: 12px;
+  font-weight: 650;
+  text-align: center;
+  padding: 1px 5px;
+}
+#secmes .face {
+  position: relative;
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  flex: none;
+}
+#secmes .face svg {
+  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+}
+#secmes .online {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: #21bf89;
+  position: absolute;
+  bottom: 0;
+  right: 0;
+}
+#secmes .picked .online {
+  border-color: var(--pick);
+}
+#secmes .sidefoot {
+  border-top: 1px solid var(--line);
+  margin-top: auto;
+  padding: 16px 18px;
+  font-size: 12px;
+  color: var(--sub);
+  gap: 7px;
+}
+#secmes .room {
+  background-color: var(--sky);
+  background-image:
+    radial-gradient(
+      color-mix(in srgb, var(--tone) 10%, transparent) 0.8px,
+      transparent 0.9px
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--brand) 4%, var(--sky)),
+      color-mix(in srgb, var(--blue) 5%, var(--sky))
+    );
+  background-size:
+    18px 18px,
+    100% 100%;
+}
+#secmes .header {
+  background: var(--paper);
+  padding: 14px 20px;
+  min-height: 71px;
+  border-bottom: 1px solid var(--line);
+  gap: 10px;
+}
+#secmes .header .who {
+  justify-content: flex-start;
+  gap: 11px;
+  min-width: 0;
+  border-radius: 10px;
+  text-align: left;
+}
+#secmes .header .who:hover h3 {
+  color: var(--tone);
+}
+#secmes .green {
+  color: var(--tone);
+}
+#secmes .chat {
+  padding: 15px clamp(16px, 3cqw, 38px) 9px;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#secmes .chat > * {
+  flex-shrink: 0;
+}
+#secmes .day {
+  align-self: center;
+  background: var(--paper);
+  border-radius: 18px;
+  padding: 4px 12px;
+  color: var(--sub);
+  font-size: 11px;
+  font-weight: 500;
+  margin: 0 auto 6px;
+}
+#secmes .msg {
+  max-width: 88%;
+  align-self: flex-start;
+  border-radius: var(--rad) var(--rad) var(--rad) 5px;
+  padding: 10px 13px;
+  background: var(--paper);
+  box-shadow: 0 1px 2px #1429410b;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#secmes .mine {
+  align-self: flex-end;
+  background: var(--gradient);
+  color: #fff;
+  border-radius: var(--rad) var(--rad) 5px var(--rad);
+}
+#secmes .time {
+  float: right;
+  color: var(--sub);
+  margin: 6px 0 -3px 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  letter-spacing: 0.01em;
+}
+#secmes .mine .time,
+.mine .sub,
+.mine .icon {
+  color: #eeeaff;
+}
+#secmes .media {
+  padding: 4px;
+  max-width: 90%;
+  width: min(310px, 38cqw);
+}
+#secmes .media button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: calc(var(--rad) - 3px);
+}
+#secmes .mountain {
+  width: 100%;
+  height: auto;
+  display: block;
+  aspect-ratio: 2.1;
+  object-fit: cover;
+}
+#secmes .caption {
+  padding: 7px 9px 5px;
+}
+#secmes .doc {
+  gap: 11px;
+  min-width: min(251px, 100%);
+  max-width: 100%;
+  width: 264px;
+}
+#secmes .filetype {
+  flex-shrink: 0;
+  background: light-dark(#ffebe6, #573631);
+  color: light-dark(#cb503f, #ffb5a4);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+#secmes .composer {
+  margin: 8px 18px 17px;
+  padding: 8px 9px;
+  gap: 7px;
+  background: var(--paper);
+  border-radius: 18px;
+  box-shadow: 0 2px 6px #1725360b;
+  border: 1px solid var(--line);
+}
+#secmes .composer input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 9px 3px;
+  min-width: 0;
+}
+#secmes input::placeholder {
+  color: var(--sub);
+  opacity: 0.9;
+}
+#secmes .send {
+  height: 40px;
+  width: 40px;
+  flex-shrink: 0;
+  border-radius: 13px;
+}
+#secmes .back {
+  display: none;
+}
+#secmes .layer {
+  position: absolute;
+  inset: 0;
+  background: #0a1a2e5e;
+  display: flex;
   justify-content: center;
-  text-align: center;
+  align-items: center;
+  z-index: 5;
+  backdrop-filter: blur(3px);
+  padding: 12px;
 }
-
-h1 {
-  text-align: center;
+#secmes .box {
+  max-width: 100%;
+  width: 402px;
+  max-height: 100%;
+  overflow: auto;
+  background: var(--paper);
+  border-radius: 20px;
+  box-shadow: 0 16px 60px #1021312b;
+  padding: 21px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f6f6f6;
-    background-color: #2f2f2f;
+#secmes .box > * {
+  flex-shrink: 0;
+}
+#secmes .box.wide {
+  width: 680px;
+}
+#secmes .box h2 {
+  font-size: 19px;
+}
+#secmes .box label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 540;
+  min-width: 0;
+}
+#secmes .box input,
+#secmes .box select {
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sky);
+  min-width: 0;
+  width: 100%;
+  font-size: 14px;
+}
+#secmes .action {
+  padding: 11px 14px;
+  min-height: 42px;
+  border-radius: 11px;
+  font-weight: 560;
+}
+#secmes .soft {
+  background: var(--sky);
+}
+#secmes .danger {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 9%, var(--paper));
+}
+#secmes .detail {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: var(--sky);
+  border-radius: 13px;
+  font-size: 13px;
+}
+#secmes .detail .row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#secmes .notice {
+  max-width: 90%;
+  width: max-content;
+  margin: auto;
+  text-align: center;
+  padding: 10px 16px;
+  background: var(--paper);
+  border-radius: 15px;
+}
+#secmes .toast {
+  position: absolute;
+  z-index: 10;
+  bottom: 85px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--rail);
+  color: #edf5fa;
+  box-shadow: 0 3px 12px #11253c22;
+  border-radius: 13px;
+  padding: 11px 16px;
+  max-width: 94%;
+  width: max-content;
+  font-size: 13px;
+}
+#secmes .transfer {
+  margin: 0 18px 5px;
+  background: var(--paper);
+  border-radius: 14px;
+  padding: 12px 15px;
+}
+#secmes .bar {
+  height: 5px;
+  background: var(--line);
+  border-radius: 9px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+#secmes .bar span {
+  display: block;
+  background: var(--gradient);
+  height: 100%;
+  transition: width 0.25s;
+}
+#secmes .mono {
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+#secmes .gate {
+  display: grid;
+  grid-template-columns: 42% 1fr;
+  min-height: clamp(600px, 65cqw, 668px);
+  background: var(--paper);
+}
+#secmes .night {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(158deg, #230e4c, #46228c 45%, #2551bd 84%);
+  color: #fff;
+  padding: clamp(24px, 4cqw, 47px);
+}
+#secmes .word {
+  font-weight: 720;
+  letter-spacing: 0.14em;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 17px;
+}
+#secmes .word .logo {
+  margin: 0;
+  color: #f5f3ff;
+  width: 31px;
+}
+#secmes .night h2 {
+  position: relative;
+  font-size: clamp(27px, 3.8cqw, 42px);
+  line-height: 1.13;
+  font-weight: 650;
+  letter-spacing: -0.043em;
+  margin-top: clamp(52px, 7cqw, 83px);
+  z-index: 1;
+}
+#secmes .night .vista {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 61%;
+}
+#secmes .night .word {
+  position: relative;
+  z-index: 1;
+}
+#secmes .authpanel {
+  width: min(360px, calc(100% - 64px));
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 27px 0;
+}
+#secmes .authpanel h2 {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+  margin-bottom: 4px;
+}
+#secmes .authpanel label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 540;
+}
+#secmes .authpanel input {
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--sub) 29%, var(--paper));
+  border-radius: 11px;
+  padding: 12px 14px;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.4;
+  font-weight: 400;
+  font-size: 14px;
+}
+#secmes .authpanel input:focus {
+  border-color: var(--tone);
+  box-shadow: 0 0 0 3px var(--pick);
+}
+#secmes .authpanel .primary {
+  min-height: 46px;
+  margin-top: 4px;
+}
+#secmes .switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--sub);
+}
+#secmes .switch button {
+  color: var(--tone);
+  font-weight: 600;
+}
+#secmes .initials {
+  border-radius: 50%;
+  background: var(--gradient);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: white;
+  width: var(--s);
+  height: var(--s);
+  font-size: calc(var(--s) * 0.36);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px #ffffff42;
+  position: relative;
+}
+#secmes .account {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#secmes .account > * {
+  max-width: 100%;
+}
+#secmes .account h3 {
+  margin-top: 7px;
+  font-size: 19px;
+}
+#secmes #sm-err {
+  color: var(--bad);
+  font-size: 13px;
+}
+#secmes #sm-err:empty {
+  display: none;
+}
+#secmes .empty .ic {
+  width: 26px;
+  height: 26px;
+  color: var(--tone);
+}
+#secmes .empty .action .ic {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+@container (max-width:670px) {
+  #secmes .gate {
+    grid-template-columns: 1fr;
+    grid-template-rows: 92px auto;
+    min-height: 600px;
   }
+  #secmes .night {
+    display: flex;
+    align-items: center;
+    padding: 20px 24px;
+  }
+  #secmes .night h2 {
+    display: none;
+  }
+  #secmes .night .vista {
+    height: 175px;
+    width: 210px;
+    right: 0;
+    left: auto;
+    bottom: -50px;
+  }
+  #secmes .authpanel {
+    width: min(360px, calc(100% - 40px));
+    gap: 13px;
+  }
+  #secmes .authpanel input {
+    font-size: 16px;
+  }
+}
+#secmes .spl {
+  height: 1px;
+  background: var(--line);
+}
+#secmes .center {
+  justify-content: center;
+}
+#secmes .empty {
+  align-self: center;
+  margin: auto;
+  max-width: 290px;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+@container (max-width:855px) {
+  #secmes .shell {
+    grid-template-columns: 54px 232px minmax(0, 1fr);
+  }
+  #secmes .header {
+    padding: 12px 14px;
+  }
+  #secmes .media {
+    width: 262px;
+  }
+  #secmes .person {
+    padding: 10px 8px;
+    gap: 8px;
+  }
+  #secmes .chat {
+    gap: 8px;
+    padding: 12px 16px 7px;
+  }
+  #secmes .composer {
+    margin: 5px 12px 12px;
+  }
+  #secmes .doc {
+    width: 238px;
+  }
+}
+@container (max-width:670px) {
+  #secmes .shell {
+    grid-template-columns: 54px minmax(0, 1fr);
+  }
+  #secmes .shell:not(.listing) .side,
+  #secmes .listing .room {
+    display: none;
+  }
+  #secmes .back {
+    display: inline-flex;
+  }
+  #secmes .header {
+    gap: 4px;
+    padding: 10px 8px;
+  }
+  #secmes .header .who {
+    gap: 6px;
+  }
+  #secmes .composer {
+    gap: 4px;
+  }
+  #secmes .doc {
+    width: 208px;
+    gap: 6px;
+    min-width: 0;
+  }
+  #secmes .msg {
+    max-width: 96%;
+  }
+  #secmes .chat {
+    padding: 12px;
+  }
+  #secmes .box {
+    padding: 16px;
+  }
+  #secmes .transfer {
+    margin: 0 9px 6px;
+  }
+}
+@container (max-width:440px) {
+  #secmes .shell:not(.listing) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #secmes .shell:not(.listing) .rail {
+    display: none;
+  }
+  #secmes .header h3 {
+    font-size: 14px;
+  }
+  #secmes .header .face {
+    display: none;
+  }
+  #secmes .composer {
+    margin: 5px 8px 12px;
+  }
+  #secmes .box .row {
+    flex-wrap: wrap;
+  }
+  #secmes .person .row {
+    flex-wrap: nowrap;
+  }
+}
+body {
+  margin: 0;
+}
+#secmes {
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+}
+#secmes .gate,
+#secmes .shell {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+#secmes button:not(:disabled) {
+  cursor: pointer;
+}
+#secmes .box form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+#secmes .box {
+  overflow-wrap: anywhere;
+}
+#secmes .box button {
+  flex-shrink: 0;
+}
+#secmes .night .vista {
+  object-fit: cover;
+  object-position: center bottom;
+}
+#secmes .header .who strong {
+  font-size: 16px;
+}
+#secmes .header .who:hover strong {
+  color: var(--tone);
+}
+#secmes .attachment {
+  display: grid;
+  max-width: 100%;
+  gap: 8px;
+}
+#secmes .attachment img {
+  max-width: 100%;
+  max-height: 300px;
+  border-radius: 10px;
+  justify-self: center;
+}
+#secmes .plain {
+  white-space: pre-wrap;
+}
+#secmes progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  margin-top: 8px;
+  accent-color: var(--tone);
+}
+#secmes .icon svg {
+  width: 19px;
+}
+#secmes .rail svg:not(.logo) {
+  width: 22px;
+}
+#secmes .toast {
+  overflow-wrap: anywhere;
+}
+#secmes button.day {
+  padding: 6px 12px;
 }
